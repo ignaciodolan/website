@@ -1,0 +1,144 @@
+<html lang="es">
+
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="canonical" href="https://ignaciodolan.com/blog/rumba-pr-con-pruebas.html" />
+  <title>Rumba: un bot que no abre un PR sin pruebas — RadicalRoots</title>
+  <link rel="icon" href="../assets/images/favicon.ico" />
+  <link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro&display=swap" rel="stylesheet" />
+  <link href="../assets/index.css" rel="stylesheet" />
+</head>
+
+<body>
+  <main class="blog-page">
+    <article>
+      <a href="/blog/" class="link back-link">← RadicalRoots</a>
+      <h1>Rumba: un bot que no abre un PR sin pruebas</h1>
+      <time datetime="2026-11-29">Nov 29, 2026</time>
+
+      <p>La idea no es mía. En Embat, el concepto de la rumba viene de Luis, y el mérito es suyo. Yo quería explorar mi propia interpretación de la rumba, así que hace unos días arranqué a armar una.</p>
+      <p>Rumba es una herramienta open source que agarra un ticket de GitHub o Linear y lo lleva hasta un pull request. Ya hay varias que hacen eso, como OpenHands, Agent Smith, Lisa o Symphony de OpenAI.</p>
+      <p>Lo que yo quería distinto es que Rumba no abra un PR sin evidencia. Antes de tocar el código, escribe un test por cada criterio de aceptación, lo corre contra la rama principal y se fija que falle. Después escribe el arreglo, y esos mismos tests tienen que pasar. El PR sale con una tabla que dice, criterio por criterio, "fallaba antes, pasa ahora".</p>
+      <p>La armo por dos motivos. Quiero entender cómo se construye algo así por dentro, y tengo amigos que podrían usarla sin pagar un producto.</p>
+
+      <h2>Cómo funciona</h2>
+      <p>Le ponés una etiqueta al ticket, por ejemplo <code>rumba:hub</code>. Cada rumba tiene un nombre, una parte del código a cargo, su propio contexto y hasta su propio modelo. Así, en un mismo repo pueden convivir varias, cada una en lo suyo. El estado del ticket vive en el ticket: una etiqueta y un comentario que Rumba va editando. No hay servidor ni base de datos.</p>
+      <p>El código lo escribe Claude Code (o Gemini CLI), siempre adentro de un contenedor que solo ve la copia del repo. Dónde corren los tests lo elegís vos: un entorno de Docker o un preview de Vercel. Si el ticket es una feature sin criterios escritos, Rumba propone unos y espera a que una persona los apruebe. Nunca da por buenos criterios que escribió ella misma.</p>
+      <figure class="diagram">
+        <svg viewBox="0 0 340 730" role="img" aria-labelledby="rumba-flow-title" style="width:100%;max-width:340px;height:auto;display:block;margin:0 auto;font-family:'Source Sans Pro',Helvetica,Arial,sans-serif">
+          <title id="rumba-flow-title">Flujo de Rumba con un ticket: comprueba que los tests del proyecto pasan en main, consigue criterios escritos, escribe un test por criterio que tiene que fallar en main, escribe el arreglo, abre el PR con la evidencia y corrige si piden cambios. Sale antes si necesita una persona, si no se reproduce o si el arreglo falla.</title>
+          <defs>
+            <marker id="rumba-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#555"/>
+            </marker>
+            <marker id="rumba-arr-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 z" fill="#999"/>
+            </marker>
+          </defs>
+          <!-- 1. ticket -->
+          <rect x="2" y="2" width="166" height="50" rx="25" fill="#fff" stroke="#bbb"/>
+          <text x="85" y="23.3" text-anchor="middle" font-size="14" fill="#222">Ticket con la etiqueta</text>
+          <text x="85" y="40.3" text-anchor="middle" font-size="13" font-family="monospace" fill="#222">rumba:&lt;nombre&gt;</text>
+          <path d="M85 52 V73" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <!-- 2. project tests on main -->
+          <polygon points="14,74 156,74 168,101 156,128 14,128 2,101" fill="#e8e8e8" stroke="#bbb"/>
+          <text x="85" y="97.3" text-anchor="middle" font-size="14" fill="#222">¿Los tests del proyecto</text>
+          <text x="85" y="114.3" text-anchor="middle" font-size="14" fill="#222">pasan en main?</text>
+          <path d="M168 101 H195" fill="none" stroke="#999" stroke-width="1.25" marker-end="url(#rumba-arr-muted)"/>
+          <text x="182" y="96" text-anchor="middle" font-size="13" fill="#666">No</text>
+          <rect x="196" y="77" width="142" height="48" rx="6" fill="none" stroke="#bbb" stroke-dasharray="4 3"/>
+          <text x="267" y="97.3" text-anchor="middle" font-size="14" fill="#666">Necesita</text>
+          <text x="267" y="114.3" text-anchor="middle" font-size="14" fill="#666">una persona</text>
+          <path d="M85 128 V149" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <text x="91" y="143" font-size="13" fill="#666">Sí</text>
+          <!-- 3. written criteria -->
+          <polygon points="14,150 156,150 168,171 156,192 14,192 2,171" fill="#e8e8e8" stroke="#bbb"/>
+          <text x="85" y="175.8" text-anchor="middle" font-size="14" fill="#222">¿Hay criterios escritos?</text>
+          <path d="M168 171 H195" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <text x="182" y="166" text-anchor="middle" font-size="13" fill="#666">No</text>
+          <rect x="196" y="138" width="142" height="66" rx="6" fill="#fff" stroke="#bbb"/>
+          <text x="267" y="158.8" text-anchor="middle" font-size="14" fill="#222">Propone criterios</text>
+          <text x="267" y="175.8" text-anchor="middle" font-size="14" fill="#222">y espera</text>
+          <text x="267" y="192.8" text-anchor="middle" font-size="13" font-family="monospace" fill="#222">rumba-approved</text>
+          <path d="M85 192 V213" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <text x="91" y="207" font-size="13" fill="#666">Sí</text>
+          <!-- 4. one test per criterion -->
+          <rect x="2" y="214" width="166" height="50" rx="6" fill="#fff" stroke="#bbb"/>
+          <text x="85" y="235.3" text-anchor="middle" font-size="14" fill="#222">Escribe un test</text>
+          <text x="85" y="252.3" text-anchor="middle" font-size="14" fill="#222">por criterio</text>
+          <path d="M267 204 V239 H169" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <path d="M85 264 V285" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <!-- 5. tests fail on main -->
+          <polygon points="14,286 156,286 168,307 156,328 14,328 2,307" fill="#e8e8e8" stroke="#bbb"/>
+          <text x="85" y="311.8" text-anchor="middle" font-size="14" fill="#222">¿Fallan todos en main?</text>
+          <path d="M168 307 H195" fill="none" stroke="#999" stroke-width="1.25" marker-end="url(#rumba-arr-muted)"/>
+          <text x="182" y="302" text-anchor="middle" font-size="13" fill="#666">No</text>
+          <rect x="196" y="290" width="142" height="34" rx="6" fill="none" stroke="#bbb" stroke-dasharray="4 3"/>
+          <text x="267" y="311.8" text-anchor="middle" font-size="14" fill="#666">No se reproduce</text>
+          <path d="M85 328 V349" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <text x="91" y="343" font-size="13" fill="#666">Sí</text>
+          <!-- 6. the fix -->
+          <rect x="2" y="350" width="166" height="36" rx="6" fill="#fff" stroke="#bbb"/>
+          <text x="85" y="372.8" text-anchor="middle" font-size="14" fill="#222">Escribe el arreglo</text>
+          <path d="M85 386 V407" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <!-- 7. new and project tests pass -->
+          <polygon points="14,408 156,408 168,435 156,462 14,462 2,435" fill="#e8e8e8" stroke="#bbb"/>
+          <text x="85" y="431.3" text-anchor="middle" font-size="14" fill="#222">¿Pasan los tests nuevos</text>
+          <text x="85" y="448.3" text-anchor="middle" font-size="14" fill="#222">y los del proyecto?</text>
+          <path d="M168 435 H267 V454" fill="none" stroke="#999" stroke-width="1.25" marker-end="url(#rumba-arr-muted)"/>
+          <text x="176" y="429" font-size="13" fill="#666">No, tras los intentos</text>
+          <rect x="196" y="455" width="142" height="34" rx="6" fill="none" stroke="#bbb" stroke-dasharray="4 3"/>
+          <text x="267" y="476.8" text-anchor="middle" font-size="14" fill="#666">Arreglo fallido</text>
+          <path d="M85 462 V483" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <text x="91" y="477" font-size="13" fill="#666">Sí</text>
+          <!-- 8. the PR -->
+          <rect x="2" y="484" width="166" height="68" rx="6" fill="#fff" stroke="#bbb"/>
+          <text x="85" y="505.8" text-anchor="middle" font-size="14" fill="#222">Abre el PR con</text>
+          <text x="85" y="522.8" text-anchor="middle" font-size="14" fill="#222">la evidencia: fallaba</text>
+          <text x="85" y="539.8" text-anchor="middle" font-size="14" fill="#222">antes, pasa ahora</text>
+          <path d="M85 552 V573" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <!-- 9. review -->
+          <polygon points="14,574 156,574 168,595 156,616 14,616 2,595" fill="#e8e8e8" stroke="#bbb"/>
+          <text x="85" y="599.8" text-anchor="middle" font-size="14" fill="#222">¿Piden cambios?</text>
+          <path d="M168 595 H195" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <text x="182" y="590" text-anchor="middle" font-size="13" fill="#666">Sí</text>
+          <rect x="196" y="553" width="142" height="84" rx="6" fill="#fff" stroke="#bbb"/>
+          <text x="267" y="574.3" text-anchor="middle" font-size="14" fill="#222">Corrige en el mismo</text>
+          <text x="267" y="591.3" text-anchor="middle" font-size="14" fill="#222">PR (hasta 2 rondas)</text>
+          <text x="267" y="608.3" text-anchor="middle" font-size="14" fill="#222">y guarda</text>
+          <text x="267" y="625.3" text-anchor="middle" font-size="14" fill="#222">una lección</text>
+          <path d="M267 553 V518 H169" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <!-- 10. ends -->
+          <path d="M85 616 V677" fill="none" stroke="#555" stroke-width="1.25" marker-end="url(#rumba-arr)"/>
+          <text x="91" y="641" font-size="13" fill="#666">No</text>
+          <path d="M85 658 H267 V677" fill="none" stroke="#999" stroke-width="1.25" marker-end="url(#rumba-arr-muted)"/>
+          <rect x="35" y="678" width="100" height="36" rx="18" fill="#fff" stroke="#bbb"/>
+          <text x="85" y="700.8" text-anchor="middle" font-size="14" font-weight="600" fill="#222">Merge</text>
+          <rect x="196" y="678" width="142" height="50" rx="14" fill="none" stroke="#bbb" stroke-dasharray="4 3"/>
+          <text x="267" y="699.3" text-anchor="middle" font-size="14" fill="#666">Cerrado sin merge</text>
+          <text x="267" y="716.3" text-anchor="middle" font-size="14" fill="#666">→ guarda una lección</text>
+        </svg>
+        <figcaption style="margin-top:0.75rem;text-align:center;font-size:14px;color:#666">Las decisiones de Rumba con cada ticket.</figcaption>
+      </figure>
+
+      <h2>Las primeras corridas</h2>
+      <p>La primera prueba en serio fue sobre una herramienta interna de ventas, con un ticket grande que partí en tres. Llegar al primer PR me llevó cuatro intentos, y en ninguno la culpa fue del modelo. Primero, el disco de Docker estaba lleno. Después largué el proceso con permisos que dejaban los archivos legibles solo para mi usuario, y el contenedor no podía leer el código. En otra corrida, dos procesos viejos que seguían vivos corrían los mismos tests a la vez y Docker se quedó sin memoria. El arreglo estaba bien, pero Rumba lo contó como fallido.</p>
+      <p>Cada vez que fallaba, lo bueno es que se retroalimenta. Ahora distingue un test que falla de un contenedor que murió por falta de memoria, guarda en el ticket el resultado de cada intento y no deja que dos entornos corran al mismo tiempo.</p>
+      <p>Al principio, una revisión independiente encontró un agujero bastante serio. El agente podía dejar en el código un repo git anidado con un filtro, y el git de Rumba lo ejecutaba en mi máquina. Lo cerramos, junto con otros cuatro problemas que salieron de esa revisión.</p>
+      <p>Desde ahí, Rumba resolvió tres tickets seguidos, en menos de una hora cada uno. Los tres terminaron en un PR con todos los criterios fallando antes y pasando después. En el último también pasó el preview de Vercel.</p>
+
+      <h2>Lo que vino después</h2>
+      <p>Los tests que escribe Rumba ya no quedan en una carpeta aparte. Antes de abrir el PR los mueve a las carpetas del proyecto, con nombres que dicen qué prueban. Para que no pueda aflojarlos en la mudanza, Rumba compara el test movido con el original y lo vuelve a correr: tiene que seguir fallando en la rama principal y pasando con el cambio.</p>
+      <p>También está la etapa 2. Si alguien comenta o pide cambios en un PR de Rumba, ella corrige en el mismo PR, en la misma corrida, hasta dos rondas. Para pedirle una ronda más alcanza con ponerle la etiqueta <code>rumba-revise</code>. Lo que aprende de cada revisión lo anota en un archivo de lecciones de esa rumba, y esas lecciones se aprueban con un merge, como cualquier otro cambio. Un test ya aprobado solo se puede tocar si la revisión lo pide nombrándolo; el agente no puede decidir por su cuenta que estaba mal.</p>
+      <p>Ahora la estoy sumando a más proyectos: una API en Python, un sitio web y una plataforma que usa Linear en vez de GitHub Issues.</p>
+
+      <h2>Lo que falta</h2>
+      <p>Todavía no prueba la interfaz en un navegador: sus tests cubren la lógica y lo que muestra el servidor. El contenedor del agente solo trae Node, así que en un proyecto en Python escribe código que no puede correr ella misma. Y la integración con Linear recién está corriendo su primer ticket real.</p>
+      <p>Si querés chusmearla o probarla, el código está en <a href="https://github.com/ignaciodolan/rumba" rel="noopener noreferrer" class="link">github.com/ignaciodolan/rumba</a>.</p>
+    </article>
+  </main>
+</body>
+
+</html>
